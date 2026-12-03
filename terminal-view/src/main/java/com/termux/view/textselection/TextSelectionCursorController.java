@@ -187,7 +187,10 @@ public class TextSelectionCursorController implements CursorController {
                 menu.add(Menu.NONE, ACTION_SELECT_ALL, 3, R.string.text_selection_select_all).setShowAsAction(show);
                 TextSelectionActionProvider actionProvider = terminalView.getTextSelectionActionProvider();
                 if (actionProvider != null) actionProvider.onCreateTextSelectionActions(terminalView, menu);
-                menu.add(Menu.NONE, ACTION_MORE, Integer.MAX_VALUE, R.string.text_selection_more);
+                // The order value needs a valid category in its upper bits, or MenuBuilder throws
+                // "order does not contain a valid category" on Android 14 and later. The secondary
+                // category keeps MORE after every other item.
+                menu.add(Menu.NONE, ACTION_MORE, Menu.CATEGORY_SECONDARY, R.string.text_selection_more);
                 return true;
             }
 
