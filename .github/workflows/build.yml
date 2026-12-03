@@ -147,8 +147,31 @@ jobs:
             echo "Using bootstrap $BOOTSTRAP_URL"
             echo "TERMUX_BOOTSTRAP_URL=$BOOTSTRAP_URL" >> "$GITHUB_ENV"
           elif [ "$PACKAGE_NAME" != "com.termux" ]; then
-            echo "::warning::No bootstrap found at $SITE_URL/bootstrap/latest, building with the official bootstrap. It only works for package name com.termux. Run the 'Build bootstraps' workflow to make one."
+            # Fork builds without their own Pages bootstraps: fall back to the bootstraps published
+            # by the upstream repository in termuxGithubRepoUrl, which are signed with the same
+            # Termux RE repository key trusted by apt-repo/termux-re.gpg.
+            UPSTREAM_REPO="$(sed -n 's#^termuxGithubRepoUrl=https://github.com/##p' gradle.properties | head -n 1)"
+            UPSTREAM_OWNER="${UPSTREAM_REPO%%/*}"
+            UPSTREAM_SITE_URL="https://${UPSTREAM_OWNER,,}.github.io/${UPSTREAM_REPO#*/}"
+            UPSTREAM_BOOTSTRAP_ID="$(curl -fsSL "$UPSTREAM_SITE_URL/bootstrap/latest?nocache=$RANDOM$RANDOM" || true)"
+            UPSTREAM_BOOTSTRAP_ID="$(echo "$UPSTREAM_BOOTSTRAP_ID" | head -n 1)"
+            if [[ "$UPSTREAM_BOOTSTRAP_ID" =~ ^[0-9A-Za-z][0-9A-Za-z._-]*$ ]]; then
+              BOOTSTRAP_URL="$UPSTREAM_SITE_URL/bootstrap/$UPSTREAM_BOOTSTRAP_ID"
+              curl -fsSL -o "$RUNNER_TEMP/SHA256SUMS" "$BOOTSTRAP_URL/SHA256SUMS"
+              curl -fsSL -o "$RUNNER_TEMP/SHA256SUMS.asc" "$BOOTSTRAP_URL/SHA256SUMS.asc"
+              gpgv --keyring "$PWD/apt-repo/termux-re.gpg" "$RUNNER_TEMP/SHA256SUMS.asc" "$RUNNER_TEMP/SHA256SUMS"
+              echo "Using upstream bootstrap $BOOTSTRAP_URL"
+              echo "TERMUX_BOOTSTRAP_URL=$BOOTSTRAP_URL" >> "$GITHUB_ENV"
+            else
+              echo "::warning::No bootstrap found at $SITE_URL/bootstrap/latest or $UPSTREAM_SITE_URL/bootstrap/latest, building with the official bootstrap. It only works for package name com.termux. Run the 'Build bootstraps' workflow to make one."
+            fi
           fi
+
+          # This branch builds master, but the fork has no tags, so the version above fell back to
+          # 1.0.0. Pin the version so the APKs identify as v1.1.3 (versionCode 1001003), which
+          # includes the Android 14+ text selection crash fix.
+          echo "TERMUX_APP_VERSION_NAME=1.1.3" >> "$GITHUB_ENV"
+          echo "APK_VERSION_TAG=v1.1.3" >> "$GITHUB_ENV"
 
       - name: Setup release signing key
         shell: bash
